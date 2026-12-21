@@ -3,9 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AI 手勢無障礙簡報控制器 (Webcam Gesture Controller)</title>
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+  <title>AI 手勢無障礙簡報控制器 v2｜免安裝隔空翻頁與虛擬雷射筆</title>
+  <meta name="description" content="免安裝、零影像上傳的瀏覽器端 AI 手勢簡報控制器。支援 MediaPipe Hands 手部骨架偵測、虛擬雷射筆、Teachable Machine 自訂模型、本機 PDF 播放、Google 簡報嵌入與 Windows PowerPoint 全域簡報筆橋接。">
+  <meta property="og:title" content="AI 手勢無障礙簡報控制器 v2">
+  <meta property="og:description" content="打開網址即用！揮手翻頁、食指雷射筆、PDF 自動適應播放、全螢幕迷你鏡頭，隱私 100% 本機處理。">
+  <meta property="og:type" content="website">
+  <link rel="stylesheet" href="css/styles.css">
+
+  <!-- Local PDF.js (with CDN fallback) -->
   <script src="assets/pdf.min.js"></script>
   <script>
     if (!window.pdfjsLib) {
@@ -21,1030 +26,403 @@
       }
     }
   </script>
-  <style>
-    :root {
-      --primary: #2563eb;
-      --primary-hover: #1d4ed8;
-      --accent: #10b981;
-      --danger: #ef4444;
-      --bg: #0f172a;
-      --card-bg: #1e293b;
-      --text: #f8fafc;
-      --text-muted: #94a3b8;
-      --border: #334155;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-    }
-    header {
-      background: rgba(30, 41, 59, 0.8);
-      backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--border);
-      padding: 14px 24px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-    h1 { font-size: 1.25rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
-    .badge {
-      font-size: 0.75rem;
-      background: rgba(37, 99, 235, 0.2);
-      color: #60a5fa;
-      border: 1px solid rgba(59, 130, 246, 0.4);
-      padding: 3px 8px;
-      border-radius: 9999px;
-    }
-    main {
-      flex: 1;
-      max-width: 1400px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 20px;
-      display: grid;
-      grid-template-columns: 1fr 380px;
-      gap: 20px;
-    }
-    @media (max-width: 992px) {
-      main { grid-template-columns: 1fr; }
-    }
 
-    /* Presentation Slide Area */
-    .slide-section {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    .slide-container {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      height: 480px;
-      padding: 36px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      position: relative;
-      overflow: hidden;
-      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
-      transition: all 0.3s ease;
-    }
-    .slide-badge {
-      display: inline-block;
-      font-size: 0.85rem;
-      color: #38bdf8;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      margin-bottom: 12px;
-    }
-    .slide-title {
-      font-size: 2rem;
-      font-weight: 800;
-      margin-bottom: 16px;
-      line-height: 1.2;
-    }
-    .slide-body {
-      font-size: 1.15rem;
-      line-height: 1.7;
-      color: #cbd5e1;
-    }
-    .slide-body ul {
-      margin-left: 24px;
-      margin-top: 12px;
-    }
-    .slide-body li {
-      margin-bottom: 8px;
-    }
-    .slide-footer {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-top: 1px solid var(--border);
-      padding-top: 16px;
-      color: var(--text-muted);
-      font-size: 0.9rem;
-    }
-    .slide-nav-buttons {
-      display: flex;
-      gap: 10px;
-    }
-    button.btn {
-      background: var(--primary);
-      color: white;
-      border: none;
-      padding: 8px 16px;
-      border-radius: 8px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.2s;
-    }
-    button.btn:hover { background: var(--primary-hover); }
-    button.btn-secondary {
-      background: #334155;
-      color: #f1f5f9;
-    }
-    button.btn-secondary:hover { background: #475569; }
+  <!-- MediaPipe Hands (pinned reliable version, works out-of-the-box for everyone) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
 
-    /* Action Trigger Flash */
-    .trigger-banner {
-      background: rgba(16, 185, 129, 0.15);
-      border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
-      border-radius: 8px;
-      padding: 10px 16px;
-      font-size: 0.95rem;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      min-height: 44px;
-      transition: all 0.2s;
-    }
-
-    /* Control Panel & Camera */
-    .control-panel {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-    .panel-card {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-    }
-    .panel-title {
-      font-size: 0.95rem;
-      font-weight: 700;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      margin-bottom: 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .camera-box {
-      width: 100%;
-      height: 240px;
-      background: #000;
-      border-radius: 8px;
-      overflow: hidden;
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border: 1px solid var(--border);
-    }
-    #webcam-canvas {
-      height: 100%;
-      aspect-ratio: 1 / 1;
-      object-fit: contain;
-    }
-    .cam-placeholder {
-      position: absolute;
-      text-align: center;
-      color: var(--text-muted);
-      font-size: 0.9rem;
-      padding: 16px;
-    }
-    .model-input-group {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-top: 10px;
-    }
-    input[type="text"] {
-      background: #0f172a;
-      border: 1px solid var(--border);
-      color: white;
-      padding: 8px 12px;
-      border-radius: 6px;
-      font-size: 0.85rem;
-      width: 100%;
-    }
-    input[type="text"]:focus {
-      outline: 2px solid var(--primary);
-    }
-
-    /* Probability Bars */
-    .prediction-list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      margin-top: 10px;
-    }
-    .pred-item {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .pred-header {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.85rem;
-      font-weight: 600;
-    }
-    .bar-bg {
-      width: 100%;
-      height: 8px;
-      background: #0f172a;
-      border-radius: 9999px;
-      overflow: hidden;
-    }
-    .bar-fill {
-      height: 100%;
-      width: 0%;
-      background: var(--primary);
-      border-radius: 9999px;
-      transition: width 0.15s ease, background 0.15s ease;
-    }
-    .bar-fill.active {
-      background: var(--accent);
-    }
-
-    .legend-box {
-      font-size: 0.85rem;
-      color: var(--text-muted);
-      line-height: 1.6;
-    }
-    .legend-box span {
-      display: inline-block;
-      background: #0f172a;
-      padding: 2px 6px;
-      border-radius: 4px;
-      color: #cbd5e1;
-      margin-right: 4px;
-    }
-  </style>
+  <!-- TensorFlow.js & Teachable Machine (pinned compatible versions) -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js"></script>
 </head>
 <body>
 
-  <header>
-    <h1>
-      <span>🖐️ AI 手勢無障礙簡報控制器</span>
-      <span class="badge">Teachable Machine × TF.js</span>
-    </h1>
-    <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-      <span id="bridge-status-pill" class="badge" style="background: rgba(148, 163, 184, 0.15); color: #94a3b8; border-color: #475569;" title="雙擊執行 start-desktop-bridge.cmd 即可啟動全域簡報筆模式">
-        🖥️ 本機 PPT 簡報筆：未連線
-      </span>
-      <div style="font-size: 0.85rem; color: var(--text-muted);">
-        國立東華大學 人工智慧概論 · 期中專題
+  <!-- Header -->
+  <header class="app-header">
+    <div class="brand">
+      <h1>🖐️ AI 手勢無障礙簡報控制器</h1>
+      <span class="badge" id="engine-badge">✋ MediaPipe Hands (免訓練)</span>
+      <span class="badge off" id="bridge-status-pill" title="如需控制電腦中的 PowerPoint / Canva 全螢幕，請在設定開啟本機橋接">🖥️ PPT 橋接：未啟用</span>
+    </div>
+
+    <div class="header-right">
+      <div class="timer-widget" title="演講計時器">
+        <span>⏱</span>
+        <span class="timer-display" id="timer-display">00:00</span>
+        <input type="number" id="timer-target" min="1" max="180" value="3" title="目標分鐘數" style="width: 46px; padding: 2px 4px; font-size: 0.74rem; text-align: center;">
+        <span style="font-size: 0.72rem; color: var(--muted);">分</span>
+        <button class="icon-btn" id="timer-toggle-btn" title="開始 / 暫停計時">▶</button>
+        <button class="icon-btn" id="timer-reset-btn" title="重設計時器">↺</button>
       </div>
+      <span class="badge ok">🔒 100% 本機推論</span>
     </div>
   </header>
 
-  <main>
-    <!-- Left: Presentation Viewer -->
-    <section class="slide-section">
+  <main class="app-main">
+    <!-- Left Column: Presentation Stage & Presenter Tools -->
+    <section class="slide-column">
+      <!-- Live Trigger Banner + Hold Progress Bar -->
       <div id="trigger-status" class="trigger-banner">
-        <span>狀態：待機中（請開啟相機進行手勢識別）</span>
-        <span id="cooldown-timer"></span>
-      </div>
-
-      <!-- Presentation Source Switcher Panel (Very prominent & clear) -->
-      <div class="panel-card" style="padding: 12px 16px; margin-bottom: 12px; border: 1px solid #3b82f6;">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
-          <span style="font-size: 0.9rem; font-weight: 700; color: #93c5fd;">
-            📑 簡報來源切換：
-          </span>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button class="btn" id="tab-default" onclick="switchSlideMode('default')" style="font-size: 0.8rem; padding: 6px 12px; background: var(--primary);">📌 專題自帶簡報</button>
-            <button class="btn btn-secondary" id="tab-web" onclick="switchSlideMode('web')" style="font-size: 0.8rem; padding: 6px 12px;">🌐 嵌入 Google 簡報 / Canva 網址</button>
-            <button class="btn btn-secondary" id="tab-pdf" onclick="switchSlideMode('pdf')" style="font-size: 0.8rem; padding: 6px 12px;">📄 載入本機 PDF 簡報</button>
-          </div>
-        </div>
-
-        <!-- Default Mode Hint -->
-        <div id="default-hint" style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.4;">
-          💡 目前正在展示「專題內建簡報」。若想手勢控制你自己的簡報，請點擊上方 <b>[🌐 嵌入 Google 簡報 / Canva 網址]</b> 或 <b>[📄 載入本機 PDF 簡報]</b>！
-        </div>
-
-        <!-- Web URL Inputs -->
-        <div id="web-inputs" style="display: none; flex-direction: column; gap: 8px; margin-top: 6px;">
-          <label style="font-size: 0.85rem; font-weight: 600; color: #38bdf8;">
-            🔗 嵌入線上簡報網址：
-          </label>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <input type="text" id="web-slide-url" placeholder="例如: https://docs.google.com/presentation/d/.../embed" style="flex: 1; padding: 8px 12px; font-size: 0.85rem; min-width: 260px; border: 1px solid #38bdf8;">
-            <button class="btn" onclick="loadWebSlide()" style="font-size: 0.85rem; padding: 8px 16px; background: #0284c7;">
-              立即載入
-            </button>
-          </div>
-          <div style="font-size: 0.75rem; color: #f59e0b; line-height: 1.5; background: rgba(245, 158, 11, 0.1); padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(245, 158, 11, 0.3);">
-            ⚠️ <b>為什麼 Canva 會顯示「拒絕連線」？</b><br>
-            Canva 與部分網站設有跨網域安全保護，嚴格禁止其他網站以視窗嵌入。<br>
-            <b>【最佳解決方案】</b>：<br>
-            1. <b>方法一 (推薦)</b>：在 Canva 點「分享」→「下載」→ 選「<b>PDF (標準)</b>」，然後點擊上方「<b>📄 載入本機 PDF 簡報</b>」載入，手勢即可 100% 完美換頁！<br>
-            2. <b>方法二</b>：雙擊啟動 <code>start-desktop-bridge.cmd</code>，將 Canva 全螢幕打開，揮手自動模擬鍵盤翻頁！
-          </div>
-        </div>
-
-        <!-- PDF Inputs -->
-        <div id="pdf-inputs" style="display: none; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px;">
-          <label style="font-size: 0.85rem; font-weight: 600; color: #34d399;">
-            📁 選取電腦中的 PDF 投影片：
-          </label>
-          <input type="file" id="pdf-upload" accept="application/pdf" onchange="loadCustomPDF(this.files)" style="font-size: 0.85rem;">
-          <div style="font-size: 0.75rem; color: var(--text-muted); width: 100%;">
-            ✅ 已內建 PDF.js 引擎，選取後可直接透過 <b>👉 掌心向右</b> 與 <b>👈 掌心向左</b> 手勢即時翻頁！
-          </div>
+        <span id="trigger-text">狀態：待機中（請點擊右側「啟動攝影機」開始隔空操作）</span>
+        <span class="trigger-meta">
+          <span id="cooldown-timer"></span>
+        </span>
+        <div class="hold-progress-track">
+          <div class="hold-progress-fill" id="hold-progress-fill"></div>
         </div>
       </div>
 
-      <!-- Dedicated PDF Render Container (with PDF.js for 100% full gesture control) -->
-      <div id="pdf-render-box" style="display: none; height: 500px; border-radius: 14px; overflow-y: auto; overflow-x: hidden; border: 2px solid #10b981; background: #0f172a; margin-bottom: 14px; position: relative;">
-        <div style="position: sticky; top: 0; background: rgba(30, 41, 59, 0.95); backdrop-filter: blur(8px); padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; z-index: 10; border-bottom: 1px solid var(--border);">
-          <span id="pdf-page-indicator" style="font-size: 0.85rem; font-weight: 700; color: #34d399;">
-            📄 請先在上方選取 PDF 檔案
-          </span>
-          <div style="display: flex; gap: 8px;">
-            <button class="btn btn-secondary" onclick="prevPDFPage()" style="padding: 4px 10px; font-size: 0.8rem;">← 上一頁</button>
-            <button class="btn btn-secondary" onclick="nextPDFPage()" style="padding: 4px 10px; font-size: 0.8rem;">下一頁 →</button>
-          </div>
-        </div>
-        <div style="display: flex; justify-content: center; padding: 16px;">
-          <canvas id="pdf-canvas" style="max-width: 100%; border-radius: 6px; box-shadow: 0 10px 25px rgba(0,0,0,0.5);"></canvas>
-        </div>
-      </div>
-
-      <!-- External Web Presentation View (Iframe) -->
-      <div id="external-slide-box" style="display: none; height: 500px; border-radius: 14px; overflow: hidden; border: 2px solid #38bdf8; background: #000; margin-bottom: 14px;">
-        <iframe id="external-frame" src="" style="width: 100%; height: 100%; border: none;"></iframe>
-      </div>
-
-      <div class="slide-container" id="current-slide">
-        <div>
-          <span class="slide-badge" id="slide-num">SLIDE 01 / 06</span>
-          <h2 class="slide-title" id="slide-title">專題名稱：AI 手勢無障礙簡報系統</h2>
-          <div class="slide-body" id="slide-content">
-            <p>這是一個基於 Google Teachable Machine 與 TensorFlow.js 的無接觸式手勢辨識應用。</p>
-            <ul>
-              <li><b>核心宗旨</b>：解決講者遠離電腦時無法翻頁、或肢體障礙人士無接觸操作的需求。</li>
-              <li><b>技術特點</b>：零安裝、完全在瀏覽器端本機推論（保護個人隱私）。</li>
-              <li><b>手勢控制</b>：掌心向右 👉 下一頁 ｜ 掌心向左 👈 上一頁 ｜ 自然垂放 待機。</li>
-            </ul>
+      <!-- Source Switcher & Quick Controls -->
+      <div class="panel-card source-card">
+        <div class="source-top-row">
+          <span style="font-size: 0.88rem; font-weight: 700; color: #93c5fd;">📑 簡報來源：</span>
+          <div class="source-tabs">
+            <button class="btn btn-sm active-tab" id="tab-default">📌 專題自帶簡報</button>
+            <button class="btn btn-sm btn-secondary" id="tab-pdf">📄 載入本機 PDF</button>
+            <button class="btn btn-sm btn-secondary" id="tab-web">🌐 嵌入 Google 簡報</button>
           </div>
         </div>
 
-        <div class="slide-footer">
-          <span>支援鍵盤 ← → 鍵與 AI 手勢同步翻頁</span>
-          <div class="slide-nav-buttons">
-            <button class="btn btn-secondary" onclick="prevSlide()">← 上一頁</button>
-            <button class="btn" onclick="nextSlide()">下一頁 →</button>
+        <div class="quick-actions">
+          <button class="btn btn-sm btn-accent" id="fs-btn">⛶ 全螢幕簡報 (F)</button>
+          <button class="btn btn-sm btn-ghost" id="lock-btn">🔓 鎖定手勢 (L)</button>
+          <button class="btn btn-sm btn-ghost" id="blackout-btn">⬛ 黑屏 (B)</button>
+          <button class="btn btn-sm btn-ghost" id="mute-btn">🔊 音效</button>
+          <button class="btn btn-sm btn-ghost" id="notes-toggle-btn">📝 備忘稿 (S)</button>
+        </div>
+
+        <div id="default-hint" class="source-subpanel">
+          <div class="hint-text">
+            💡 目前展示內建簡報（含講者備忘稿）。想播自己的簡報？點上方 <b>[📄 載入本機 PDF]</b>、<b>[🌐 嵌入 Google 簡報]</b>，或在右側開啟 <b>PPT 橋接</b>！
+          </div>
+        </div>
+
+        <div id="pdf-inputs" class="source-subpanel hidden">
+          <div class="input-row">
+            <label for="pdf-upload" style="font-size: 0.84rem; font-weight: 600; color: #34d399;">📁 選取電腦中的 PDF 投影片：</label>
+            <input type="file" id="pdf-upload" accept="application/pdf" style="font-size: 0.82rem;">
+          </div>
+          <div class="hint-text">
+            ✅ 內建 PDF.js 引擎：自動適應視窗大小、預載上下頁防閃爍、支援跳頁輸入與手勢翻頁，且檔案不會上傳至網路。
+          </div>
+        </div>
+
+        <div id="web-inputs" class="source-subpanel hidden">
+          <label for="web-slide-url" style="font-size: 0.84rem; font-weight: 600; color: #38bdf8;">🔗 貼上 Google 簡報網址（會自動轉為嵌入格式）：</label>
+          <div class="input-row">
+            <input type="text" id="web-slide-url" placeholder="https://docs.google.com/presentation/d/.../edit 或 /embed" style="flex: 1; min-width: 240px;">
+            <button class="btn btn-sm" id="load-web-btn">立即載入</button>
+          </div>
+          <div class="warn-box">
+            ⚠️ <b>關於 Canva：</b>Canva 官方阻擋所有網站以 iframe 嵌入（會顯示拒絕連線）。請點「分享 → 下載 → <b>PDF (標準)</b>」後改用 <b>[📄 載入本機 PDF]</b>，或啟動 <code>start-desktop-bridge.cmd</code> 直接控制全螢幕 Canva。
           </div>
         </div>
       </div>
 
-      <!-- Quick Tips -->
-      <div class="panel-card legend-box">
-        <b>💡 手勢對應表：</b><br>
-        • <span>👉 掌心向右</span>：切換至下一頁 (Next)<br>
-        • <span>👈 掌心向左</span>：切換至上一頁 (Previous)<br>
-        • <span>👍 比讚 / 拳頭</span>：重點聚焦 / 暫停 (Confirm)<br>
-        • <span>待機狀態</span>：雙手自然垂放或背景無手勢（防誤觸門檻 80%）<br><br>
-        <b>🖥️ 如何控制外部 PowerPoint / Keynote / PDF？</b><br>
-        1. 雙擊執行專案資料夾下的 <code>start-desktop-bridge.cmd</code>。<br>
-        2. 當頂部顯示「🖥️ 本機 PPT 簡報筆：已連線」時，將外部簡報全螢幕播放，隔空揮手即自動按真實鍵盤翻頁！
+      <!-- Unified Presentation Stage (supports Fullscreen, Laser, Blackout, Floating PiP) -->
+      <div class="stage-wrapper" id="stage-wrapper">
+        <!-- Default Built-in Slides -->
+        <div class="slide-container" id="current-slide">
+          <div>
+            <span class="slide-badge" id="slide-num">SLIDE 01 / 06</span>
+            <h2 class="slide-title" id="slide-title">AI 手勢無障礙簡報控制器 v2</h2>
+            <div class="slide-body" id="slide-content"></div>
+          </div>
+          <div class="slide-footer">
+            <span>支援鍵盤 <span class="kbd">←</span><span class="kbd">→</span><span class="kbd">Space</span> 與手勢同步操作</span>
+            <div class="slide-nav-buttons">
+              <button class="btn btn-secondary btn-sm" id="prev-slide-btn">← 上一頁</button>
+              <button class="btn btn-sm" id="next-slide-btn">下一頁 →</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PDF.js Stage -->
+        <div class="pdf-render-box hidden" id="pdf-render-box">
+          <div class="pdf-toolbar">
+            <div class="pdf-page-jump">
+              <span>📄 第</span>
+              <input type="number" id="pdf-jump-input" min="1" value="1" aria-label="跳至頁碼">
+              <span id="pdf-page-total">/ 0 頁</span>
+            </div>
+            <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+              <button class="btn btn-secondary btn-sm" id="pdf-zoom-out" title="縮小">−</button>
+              <button class="btn btn-secondary btn-sm" id="pdf-zoom-fit" title="自動適應視窗"><span id="pdf-zoom-label">適應</span></button>
+              <button class="btn btn-secondary btn-sm" id="pdf-zoom-in" title="放大">＋</button>
+              <button class="btn btn-secondary btn-sm" id="pdf-prev-btn">← 上一頁</button>
+              <button class="btn btn-sm" id="pdf-next-btn">下一頁 →</button>
+            </div>
+          </div>
+          <div class="pdf-viewport" id="pdf-viewport">
+            <div class="pdf-empty" id="pdf-empty">請先在上方選取電腦中的 PDF 簡報檔案</div>
+            <canvas id="pdf-canvas" class="hidden"></canvas>
+          </div>
+        </div>
+
+        <!-- External Web Embed Stage -->
+        <div class="external-slide-box hidden" id="external-slide-box">
+          <iframe id="external-frame" src="" allowfullscreen title="嵌入線上簡報"></iframe>
+        </div>
+
+        <!-- Blackout Overlay -->
+        <div class="blackout-overlay" id="blackout-overlay">
+          <div style="font-size: 1.2rem; font-weight: 700;">⬛ 黑屏專注模式</div>
+          <div style="font-size: 0.85rem;">按 B、點擊畫面或揮手即可恢復簡報</div>
+        </div>
+
+        <!-- Virtual Laser Pointer / Spotlight -->
+        <div class="laser-dot" id="laser-dot"></div>
+
+        <!-- Floating Mini PiP Camera (only visible in Fullscreen) -->
+        <div class="fullscreen-pip" id="fullscreen-pip">
+          <div class="pip-header">
+            <span>🎥 迷你手勢視窗</span>
+            <div style="display: flex; gap: 4px;">
+              <button class="icon-btn" id="pip-min-btn">收合</button>
+              <button class="icon-btn" id="pip-exit-btn">✕</button>
+            </div>
+          </div>
+          <div class="pip-canvas-wrap">
+            <canvas id="pip-canvas" width="240" height="180"></canvas>
+          </div>
+          <div class="pip-status" id="pip-status">待機中</div>
+        </div>
       </div>
+
+      <!-- Speaker Notes Drawer -->
+      <div class="panel-card notes-panel hidden" id="notes-panel">
+        <div class="panel-title">
+          <span>📝 講者備忘稿（僅內建簡報）</span>
+        </div>
+        <div class="notes-content" id="notes-content"></div>
+      </div>
+
+      <!-- Event Log Accordion -->
+      <details class="panel-card" open>
+        <summary>📊 手勢觸發紀錄與統計（報告測試用）</summary>
+        <div class="details-body">
+          <div class="log-stats">
+            <span>總觸發次數：<b id="log-total">0</b></span>
+            <span>平均信心度：<b id="log-avg">-</b></span>
+            <div style="margin-left: auto; display: flex; gap: 6px;">
+              <button class="btn btn-secondary btn-sm" id="log-export-btn">匯出 CSV</button>
+              <button class="btn btn-ghost btn-sm" id="log-clear-btn">清除紀錄</button>
+            </div>
+          </div>
+          <div class="log-table-wrap">
+            <table class="log-table">
+              <thead>
+                <tr>
+                  <th>時間</th>
+                  <th>引擎</th>
+                  <th>偵測手勢</th>
+                  <th>信心度</th>
+                  <th>執行動作</th>
+                </tr>
+              </thead>
+              <tbody id="log-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <!-- Shortcuts & Quick Guide -->
+      <details class="panel-card">
+        <summary>⌨️ 鍵盤快捷鍵與手勢使用說明</summary>
+        <div class="details-body">
+          <div class="shortcut-grid">
+            <div><span class="kbd">→</span> / <span class="kbd">Space</span> 下一頁</div>
+            <div><span class="kbd">←</span> / <span class="kbd">PgUp</span> 上一頁</div>
+            <div><span class="kbd">Home</span> 第一頁</div>
+            <div><span class="kbd">End</span> 最後一頁</div>
+            <div><span class="kbd">F</span> 全螢幕簡報</div>
+            <div><span class="kbd">L</span> 鎖定 / 解鎖手勢</div>
+            <div><span class="kbd">B</span> 黑屏 / 恢復</div>
+            <div><span class="kbd">M</span> 音效靜音切換</div>
+            <div><span class="kbd">S</span> 顯示 / 隱藏備忘稿</div>
+          </div>
+          <p class="hint-text" style="margin-top: 10px;">
+            <b>MediaPipe 手勢說明：</b>張開手掌並快速<b>向右／向左揮動</b>即可翻頁；伸出<b>食指</b>可移動虛擬雷射筆；比出<b>👍 比讚</b>或<b>✊ 握拳</b>會觸發下方自訂動作。
+          </p>
+        </div>
+      </details>
     </section>
 
-    <!-- Right: Webcam & Model Controls -->
-    <aside class="control-panel">
+    <!-- Right Column: Camera & Settings -->
+    <aside class="control-column">
       <!-- Camera Preview -->
       <div class="panel-card">
         <div class="panel-title">
-          <span>視訊鏡頭預覽</span>
-          <span id="cam-status" style="color: #94a3b8; font-size: 0.75rem;">未連接</span>
+          <span>🎥 視訊鏡頭</span>
+          <span id="cam-status" style="color: var(--muted); font-size: 0.74rem; text-transform: none;">尚未啟動</span>
         </div>
+
         <div class="camera-box">
-          <canvas id="webcam-canvas"></canvas>
+          <canvas id="preview-canvas"></canvas>
+          <span class="cam-gesture-chip" id="cam-gesture-chip"></span>
           <div class="cam-placeholder" id="cam-hint">
-            點擊下方「啟動攝影機」以開始辨識手勢
+            <div style="font-size: 1.8rem;">🖐️</div>
+            <div>點擊「啟動攝影機」開始隔空手勢辨識<br><span style="font-size: 0.76rem;">影像僅在本機處理，不會上傳</span></div>
           </div>
         </div>
-        <div style="display: flex; gap: 8px; margin-top: 12px;">
-          <button class="btn" id="start-btn" onclick="initWebcam()" style="flex: 1;">啟動攝影機</button>
-          <button class="btn btn-secondary" id="stop-btn" onclick="stopWebcam()" style="display: none;">關閉</button>
-          <button class="btn btn-secondary" id="flip-btn" onclick="toggleFlip()" style="font-size: 0.85rem; padding: 8px 12px;" title="如果左右相反請點此切換鏡像">🔁 鏡像: 開</button>
+
+        <div style="display: flex; gap: 8px; margin-top: 10px;">
+          <button class="btn" id="start-btn" style="flex: 1;">啟動攝影機</button>
+          <button class="btn btn-danger hidden" id="stop-btn" style="flex: 1;">停止鏡頭</button>
+          <button class="btn btn-secondary btn-sm" id="flip-btn" title="切換鏡頭左右鏡像">🔁 鏡像: 開</button>
+        </div>
+
+        <div class="control-group">
+          <label for="camera-select" class="slider-label"><span>選擇攝影機裝置：</span></label>
+          <select id="camera-select">
+            <option value="">預設攝影機（授權後顯示全部）</option>
+          </select>
         </div>
       </div>
 
-      <!-- Model URL & Predictions -->
+      <!-- Detection Engine Selector -->
       <div class="panel-card">
         <div class="panel-title">
-          <span>Teachable Machine 模型設定</span>
+          <span>⚙️ 手勢辨識引擎</span>
         </div>
 
-        <!-- Local Model File Picker (Recommended for offline/local) -->
-        <div style="border: 1px dashed #3b82f6; padding: 12px; border-radius: 8px; margin-bottom: 14px; background: rgba(59, 130, 246, 0.08);">
-          <label style="font-size: 0.85rem; font-weight: 700; color: #93c5fd; display: block; margin-bottom: 6px;">
-            📁 載入已下載的模型檔案 (本機離線)：
-          </label>
-          <input type="file" id="local-model-picker" multiple accept=".json,.bin" style="display: none;" onchange="loadLocalFiles(this.files)">
-          <button class="btn" onclick="document.getElementById('local-model-picker').click()" style="width: 100%; font-size: 0.85rem; padding: 8px; background: #2563eb;">
-            點此選取 tm-my-image-model 裡的三個檔案
-          </button>
-          <div id="local-model-msg" style="font-size: 0.75rem; color: #94a3b8; margin-top: 6px; line-height: 1.4;">
-            進入 Downloads/tm-my-image-model 資料夾，全選（Ctrl+A）model.json、weights.bin、metadata.json 即可載入。
+        <div class="engine-tabs">
+          <button class="engine-tab active" id="engine-tab-mp" title="免訓練，所有人打開即用">✋ MediaPipe<br><span style="font-weight:400; font-size:0.7rem;">免訓練・推薦</span></button>
+          <button class="engine-tab" id="engine-tab-tm" title="載入自訂 Teachable Machine 模型">🧠 Teachable Machine<br><span style="font-weight:400; font-size:0.7rem;">自訂影像模型</span></button>
+        </div>
+
+        <!-- MediaPipe Options -->
+        <div id="mp-settings-panel">
+          <div class="toggle-row">
+            <label for="laser-toggle">🎯 食指虛擬雷射筆／聚光燈</label>
+            <input type="checkbox" id="laser-toggle" checked>
+          </div>
+          <div class="toggle-row">
+            <label for="laser-style">指標樣式：</label>
+            <select id="laser-style">
+              <option value="dot">紅點雷射</option>
+              <option value="spotlight">聚光燈遮罩</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <div class="slider-label">
+              <span>揮手翻頁距離門檻</span>
+              <b id="swipe-val">22%</b>
+            </div>
+            <input type="range" id="swipe-slider" min="12" max="40" value="22">
           </div>
         </div>
 
-        <div class="model-input-group">
-          <label style="font-size: 0.8rem; color: var(--text-muted);">或使用雲端網址 (Cloud URL)：</label>
-          <input type="text" id="model-url" placeholder="https://teachablemachine.withgoogle.com/models/xxxx/" value="./model/">
-          <button class="btn btn-secondary" onclick="loadCustomModel()" style="font-size: 0.85rem; padding: 6px 12px;">載入網址</button>
-        </div>
-
-        <div style="margin-top: 12px;">
-          <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px;">
-            <span>辨識觸發門檻 (靈敏度)：</span>
-            <span id="threshold-val" style="color: #60a5fa; font-weight: bold;">80%</span>
+        <!-- Teachable Machine Options -->
+        <div id="tm-settings-panel" class="hidden">
+          <div class="upload-box">
+            <label style="font-size: 0.8rem; font-weight: 700; color: #93c5fd;">📁 上傳本機匯出模型（三檔全選）</label>
+            <input type="file" id="local-model-picker" multiple accept=".json,.bin" class="hidden">
+            <button class="btn btn-sm" id="tm-file-btn">選取 model.json / weights.bin / metadata.json</button>
+            <div id="local-model-msg" class="hint-text" style="font-size: 0.74rem;">
+              若不選取，會預設嘗試載入網站內建的 <code>./model/</code> 模型。
+            </div>
           </div>
-          <input type="range" id="threshold-slider" min="65" max="95" value="80" oninput="updateThreshold(this.value)" style="width: 100%; accent-color: var(--primary);">
+
+          <div class="control-group">
+            <label for="model-url" class="slider-label"><span>或輸入雲端／相對模型網址：</span></label>
+            <div class="input-row">
+              <input type="text" id="model-url" value="./model/" placeholder="https://teachablemachine.withgoogle.com/models/XXXX/" style="flex: 1; min-width: 140px;">
+              <button class="btn btn-secondary btn-sm" id="tm-load-url-btn">載入</button>
+            </div>
+          </div>
         </div>
 
-        <div style="margin-top: 16px;">
-          <div class="panel-title" style="margin-bottom: 6px;">即時辨識信心度</div>
+        <!-- Live Confidence Bars -->
+        <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(71, 85, 105, 0.5);">
+          <div class="panel-title" style="margin-bottom: 8px;">即時辨識信心度</div>
           <div class="prediction-list" id="class-bars">
-            <div style="color: var(--text-muted); font-size: 0.8rem;">等待模型載入...</div>
+            <div class="hint-text">啟動攝影機後顯示即時信心條</div>
           </div>
         </div>
       </div>
+
+      <!-- Anti-False-Positive & Action Mapping -->
+      <details class="panel-card" open>
+        <summary>🛡️ 防誤觸參數與手勢功能自訂</summary>
+        <div class="details-body">
+          <div class="control-group">
+            <div class="slider-label">
+              <span>信心度門檻 (Threshold)</span>
+              <b id="threshold-val">80%</b>
+            </div>
+            <input type="range" id="threshold-slider" min="50" max="95" value="80">
+          </div>
+
+          <div class="control-group">
+            <div class="slider-label">
+              <span>靜態手勢維持時間 (Hold)</span>
+              <b id="hold-val">0.40s</b>
+            </div>
+            <input type="range" id="hold-slider" min="0" max="1200" step="50" value="400">
+          </div>
+
+          <div class="control-group">
+            <div class="slider-label">
+              <span>翻頁冷卻時間 (Cooldown)</span>
+              <b id="cooldown-val">1.5s</b>
+            </div>
+            <input type="range" id="cooldown-slider" min="500" max="3000" step="100" value="1500">
+          </div>
+
+          <div class="mapping-grid" style="margin-top: 12px;">
+            <label class="mapping-item">
+              <span>👍 比讚 (Confirm)</span>
+              <select id="thumb-action">
+                <option value="highlight">聚焦高亮</option>
+                <option value="lock">鎖定 / 解鎖手勢</option>
+                <option value="blackout">黑屏專注</option>
+                <option value="first">回到第 1 頁</option>
+                <option value="none">無動作</option>
+              </select>
+            </label>
+            <label class="mapping-item">
+              <span>✊ 握拳 (Fist)</span>
+              <select id="fist-action">
+                <option value="lock">鎖定 / 解鎖手勢</option>
+                <option value="blackout">黑屏專注</option>
+                <option value="highlight">聚焦高亮</option>
+                <option value="first">回到第 1 頁</option>
+                <option value="none">無動作</option>
+              </select>
+            </label>
+          </div>
+
+          <button class="btn btn-ghost btn-sm" id="reset-settings-btn" style="margin-top: 12px; width: 100%;">↺ 還原預設設定</button>
+        </div>
+      </details>
+
+      <!-- Desktop Bridge Card -->
+      <details class="panel-card">
+        <summary>🖥️ 全域 PPT / Canva 簡報筆橋接</summary>
+        <div class="details-body">
+          <div class="toggle-row" style="margin-top: 8px;">
+            <label for="bridge-toggle">啟用本機 PPT 橋接輪詢</label>
+            <input type="checkbox" id="bridge-toggle">
+          </div>
+          <div class="hint-text" id="bridge-detail" style="margin-top: 4px;">🖥️ PPT 橋接：未啟用</div>
+          <button class="btn btn-secondary btn-sm" id="bridge-test-btn" style="margin-top: 8px; width: 100%;">立即測試連線 (127.0.0.1:8765)</button>
+          <p class="hint-text" style="margin-top: 8px;">
+            Windows 使用者可下載專案中的 <code>desktop_bridge.py</code> 並執行 <code>start-desktop-bridge.cmd</code>，再開啟上方開關，即可隔空控制 PowerPoint / Canva 全螢幕翻頁。預設關閉以避免瀏覽器產生多餘連線錯誤。
+          </p>
+        </div>
+      </details>
     </aside>
   </main>
 
-  <script>
-    // Slide Data
-    const slides = [
-      {
-        num: "SLIDE 01 / 06",
-        title: "專題名稱：AI 手勢無障礙簡報系統",
-        content: `
-          <p>這是一個基於 Google Teachable Machine 與 TensorFlow.js 的無接觸式手勢辨識應用。</p>
-          <ul>
-            <li><b>核心宗旨</b>：解決講者遠離電腦時無法翻頁、或肢體障礙人士無接觸操作的需求。</li>
-            <li><b>技術特點</b>：零安裝、完全在瀏覽器端本機推論（保護個人隱私）。</li>
-            <li><b>手勢控制</b>：掌心向右 👉 下一頁 ｜ 掌心向左 👈 上一頁 ｜ 自然垂放 待機。</li>
-          </ul>
-        `
-      },
-      {
-        num: "SLIDE 02 / 06",
-        title: "問題背景與痛點分析",
-        content: `
-          <p>在傳統的演講或教學簡報場合中，講者常受限於特定硬體：</p>
-          <ul>
-            <li><b>硬體依賴</b>：簡報筆容易沒電、USB 接收器遺失或遺忘在教室。</li>
-            <li><b>活動受限</b>：講者必須常常走回電腦前按下空白鍵或按滑鼠。</li>
-            <li><b>無障礙需求</b>：手部精細動作困難者，需要直覺的大動作隔空控制介面。</li>
-          </ul>
-        `
-      },
-      {
-        num: "SLIDE 03 / 06",
-        title: "AI 技術架構與模型訓練",
-        content: `
-          <p>本系統結合現代邊緣 AI（Edge AI）技術流程：</p>
-          <ul>
-            <li><b>骨幹網路</b>：採用 Google MobileNet 輕量級卷積神經網路進行遷移學習。</li>
-            <li><b>訓練工具</b>：Google Teachable Machine 視覺訓練平台，採集多角度手勢樣本。</li>
-            <li><b>前端引擎</b>：TensorFlow.js 於瀏覽器即時調用 WebGL 進行每秒 30 幀高效率推論。</li>
-          </ul>
-        `
-      },
-      {
-        num: "SLIDE 04 / 06",
-        title: "防誤觸把關機制（Debounce）",
-        content: `
-          <p>呼應課程核心精神「通過也是它說的」，避免 AI 誤觸或抖動造成連續跳頁：</p>
-          <ul>
-            <li><b>雙重門檻過濾</b>：手勢信心度必須連續高於 <b>80%</b> 才會判定觸發。</li>
-            <li><b>動作冷卻期（Cooldown）</b>：動作成功觸發後，強制鎖定 <b>1.5 秒</b> 冷卻，防止單一手勢連續觸發十幾次。</li>
-            <li><b>負樣本把關</b>：加入「自然待機（Neutral）」類別，濾除背景雜訊與無手勢狀態。</li>
-          </ul>
-        `
-      },
-      {
-        num: "SLIDE 05 / 06",
-        title: "如何在其他簡報中應用此程式？",
-        content: `
-          <p>為了使手勢控制不限於本網頁，本專案提供兩大擴充整合方案：</p>
-          <ul>
-            <li><b>方案 A：直接嵌入客製化簡報（免裝軟體）</b>：
-              點選網頁上方「📄 載入本機 PDF 簡報」或「🌐 嵌入 Google 簡報 / Canva 網址」，即可在同一個瀏覽器視窗中隔空翻閱自己的簡報。</li>
-            <li><b>方案 B：系統級全域簡報筆（PowerPoint / PDF 實體翻頁）</b>：
-              執行專案內的 <code>start-desktop-bridge.cmd</code>，透過 Python 本機後台將手勢直接映射為 Windows 實體鍵盤（PageDown/右箭頭），支援全螢幕 Microsoft PowerPoint 演講！</li>
-            <li><b>靈活切換</b>：講者無論在教室、研討會或遠端視訊會議，皆可依設備自由選擇。</li>
-          </ul>
-        `
-      },
-      {
-        num: "SLIDE 06 / 06",
-        title: "專題結論與未來展望",
-        content: `
-          <p>總結專案成果與未來延伸潛力：</p>
-          <ul>
-            <li><b>即時互動</b>：實測在筆電內建視訊鏡頭下延遲低於 50ms，操作流暢。</li>
-            <li><b>開源分享</b>：透過 GitHub Pages 部署，任何人點開網址即可使用。</li>
-            <li><b>未來展望</b>：未來可延伸至智慧家庭家電控制（開關燈、風扇）或醫療無菌環境翻閱病歷。</li>
-          </ul>
-        `
-      }
-    ];
+  <footer class="app-footer">
+    AI 手勢無障礙簡報控制器 v2 · 開源專案：
+    <a href="https://github.com/jensen2121-reaper/webcam-gesture-controller" target="_blank" rel="noopener">GitHub Repository</a>
+    · 所有影像均在使用者瀏覽器本機運算，絕不上傳雲端
+  </footer>
 
-    let currentSlideIdx = 0;
-    let currentSlideMode = 'default';
-
-    // PDF.js Variables
-    let pdfDoc = null;
-    let pdfPageNum = 1;
-    let pdfRendering = false;
-    let pdfPagePending = null;
-
-    function switchSlideMode(mode) {
-      currentSlideMode = mode;
-      const defaultBtn = document.getElementById('tab-default');
-      const pdfBtn = document.getElementById('tab-pdf');
-      const webBtn = document.getElementById('tab-web');
-      const defaultHint = document.getElementById('default-hint');
-      const pdfInputs = document.getElementById('pdf-inputs');
-      const webInputs = document.getElementById('web-inputs');
-      const defaultSlide = document.getElementById('current-slide');
-      const pdfBox = document.getElementById('pdf-render-box');
-      const extBox = document.getElementById('external-slide-box');
-
-      defaultBtn.style.background = '#334155';
-      pdfBtn.style.background = '#334155';
-      webBtn.style.background = '#334155';
-
-      if (mode === 'default') {
-        defaultBtn.style.background = 'var(--primary)';
-        if (defaultHint) defaultHint.style.display = 'block';
-        if (pdfInputs) pdfInputs.style.display = 'none';
-        if (webInputs) webInputs.style.display = 'none';
-        defaultSlide.style.display = 'flex';
-        if (pdfBox) pdfBox.style.display = 'none';
-        extBox.style.display = 'none';
-      } else if (mode === 'pdf') {
-        pdfBtn.style.background = 'var(--primary)';
-        if (defaultHint) defaultHint.style.display = 'none';
-        if (pdfInputs) pdfInputs.style.display = 'flex';
-        if (webInputs) webInputs.style.display = 'none';
-        defaultSlide.style.display = 'none';
-        if (pdfBox) pdfBox.style.display = 'block';
-        extBox.style.display = 'none';
-      } else if (mode === 'web') {
-        webBtn.style.background = 'var(--primary)';
-        if (defaultHint) defaultHint.style.display = 'none';
-        if (pdfInputs) pdfInputs.style.display = 'none';
-        if (webInputs) webInputs.style.display = 'flex';
-        defaultSlide.style.display = 'none';
-        if (pdfBox) pdfBox.style.display = 'none';
-        extBox.style.display = 'block';
-      }
-    }
-
-    let currentRenderTask = null;
-
-    function loadCustomPDF(files) {
-      if (!files || !files[0]) return;
-      const file = files[0];
-      const indicator = document.getElementById('pdf-page-indicator');
-      indicator.textContent = "⏳ 正在解析 PDF 檔案...";
-
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        const typedArray = new Uint8Array(e.target.result);
-        if (!window.pdfjsLib) {
-          indicator.textContent = "❌ PDF 模組尚未載入完成，請稍候重試";
-          return;
-        }
-        pdfjsLib.getDocument({ data: typedArray }).promise.then(pdf => {
-          pdfDoc = pdf;
-          pdfPageNum = 1;
-          renderPDFPage(1);
-          showTriggerEffect(`📄 成功載入 PDF (共 ${pdf.numPages} 頁)`);
-        }).catch(err => {
-          console.error("PDF 解析錯誤:", err);
-          indicator.textContent = "❌ PDF 解析失敗: " + err.message;
-        });
-      };
-      reader.readAsArrayBuffer(file);
-    }
-
-    function renderPDFPage(num) {
-      if (!pdfDoc) return;
-      if (num < 1 || num > pdfDoc.numPages) return;
-      
-      pdfPageNum = num;
-      const indicator = document.getElementById('pdf-page-indicator');
-      if (indicator) indicator.textContent = `📄 第 ${num} / ${pdfDoc.numPages} 頁 (處理中...)`;
-
-      if (currentRenderTask) {
-        currentRenderTask.cancel();
-      }
-
-      pdfDoc.getPage(num).then(page => {
-        const canvas = document.getElementById('pdf-canvas');
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        
-        const viewport = page.getViewport({ scale: 1.4 });
-        canvas.height = viewport.height;
-        canvas.width = viewport.width;
-
-        const renderContext = {
-          canvasContext: ctx,
-          viewport: viewport
-        };
-        currentRenderTask = page.render(renderContext);
-        currentRenderTask.promise.then(() => {
-          currentRenderTask = null;
-          if (indicator) indicator.textContent = `📄 第 ${num} / ${pdfDoc.numPages} 頁 (揮手即可手勢翻頁)`;
-        }).catch(err => {
-          if (err.name !== 'RenderingCancelledException') {
-            console.error('PDF render error:', err);
-          }
-          currentRenderTask = null;
-        });
-      }).catch(err => {
-        console.error('getPage error:', err);
-      });
-    }
-
-    function nextPDFPage() {
-      if (!pdfDoc) return;
-      if (pdfPageNum < pdfDoc.numPages) {
-        renderPDFPage(pdfPageNum + 1);
-      }
-    }
-
-    function prevPDFPage() {
-      if (!pdfDoc) return;
-      if (pdfPageNum > 1) {
-        renderPDFPage(pdfPageNum - 1);
-      }
-    }
-
-    function loadWebSlide() {
-      const url = document.getElementById('web-slide-url').value.trim();
-      if (url) {
-        document.getElementById('external-frame').src = url;
-        showTriggerEffect("🌐 已嵌入線上簡報網址");
-      }
-    }
-
-    // Desktop Bridge (PowerPoint / PDF global key controller)
-    let isBridgeConnected = false;
-    async function checkDesktopBridge() {
-      try {
-        const res = await fetch("http://127.0.0.1:8765/ping", { mode: "cors" });
-        if (res.ok) {
-          isBridgeConnected = true;
-          const pill = document.getElementById("bridge-status-pill");
-          pill.textContent = "🖥️ 本機 PPT 簡報筆：已連線 (已就緒)";
-          pill.style.background = "rgba(16, 185, 129, 0.25)";
-          pill.style.color = "#34d399";
-          pill.style.borderColor = "#10b981";
-          return;
-        }
-      } catch (e) {}
-      isBridgeConnected = false;
-      const pill = document.getElementById("bridge-status-pill");
-      pill.textContent = "🖥️ 本機 PPT 簡報筆：未連線";
-      pill.style.background = "rgba(148, 163, 184, 0.15)";
-      pill.style.color = "#94a3b8";
-      pill.style.borderColor = "#475569";
-    }
-
-    setInterval(checkDesktopBridge, 3000);
-    checkDesktopBridge();
-
-    function sendBridgeCommand(cmd) {
-      if (isBridgeConnected) {
-        fetch(`http://127.0.0.1:8765/${cmd}`, { mode: "cors" }).catch(() => {});
-      }
-    }
-
-    function updateSlide() {
-      const s = slides[currentSlideIdx];
-      document.getElementById('slide-num').textContent = s.num;
-      document.getElementById('slide-title').textContent = s.title;
-      document.getElementById('slide-content').innerHTML = s.content;
-    }
-
-    function nextSlide() {
-      sendBridgeCommand("next");
-      if (currentSlideMode === 'default') {
-        if (currentSlideIdx < slides.length - 1) {
-          currentSlideIdx++;
-          updateSlide();
-          showTriggerEffect("👉 下一頁 (Next Slide)");
-        }
-      } else if (currentSlideMode === 'pdf') {
-        nextPDFPage();
-        showTriggerEffect(`👉 PDF 翻頁 (${pdfPageNum}/${pdfDoc ? pdfDoc.numPages : '?'})`);
-      } else {
-        showTriggerEffect("👉 傳送下一頁指令 (Next)");
-      }
-    }
-
-    function prevSlide() {
-      sendBridgeCommand("prev");
-      if (currentSlideMode === 'default') {
-        if (currentSlideIdx > 0) {
-          currentSlideIdx--;
-          updateSlide();
-          showTriggerEffect("👈 上一頁 (Prev Slide)");
-        }
-      } else if (currentSlideMode === 'pdf') {
-        prevPDFPage();
-        showTriggerEffect(`👈 PDF 翻頁 (${pdfPageNum}/${pdfDoc ? pdfDoc.numPages : '?'})`);
-      } else {
-        showTriggerEffect("👈 傳送上一頁指令 (Prev)");
-      }
-    }
-
-    // Keyboard support
-    window.addEventListener('keydown', (e) => {
-      if (e.key === "ArrowRight") nextSlide();
-      if (e.key === "ArrowLeft") prevSlide();
-    });
-
-    // Teachable Machine & Camera Logic
-    let model, webcam, maxPredictions;
-    let isRunning = false;
-    let isCoolingDown = false;
-    let CONFIDENCE_THRESHOLD = 0.80;
-
-    function updateThreshold(val) {
-      CONFIDENCE_THRESHOLD = Number(val) / 100;
-      document.getElementById('threshold-val').textContent = val + "%";
-    }
-
-    function highlightSlide() {
-      const container = document.getElementById('current-slide');
-      container.style.boxShadow = "0 0 30px rgba(56, 189, 248, 0.6)";
-      container.style.borderColor = "#38bdf8";
-      showTriggerEffect("👍 聚焦確認 (Confirm / Highlight)");
-      setTimeout(() => {
-        container.style.boxShadow = "0 10px 25px -5px rgba(0, 0, 0, 0.3)";
-        container.style.borderColor = "var(--border)";
-      }, 1000);
-    }
-
-    function showTriggerEffect(text) {
-      const banner = document.getElementById('trigger-status');
-      banner.style.background = "rgba(16, 185, 129, 0.35)";
-      banner.style.borderColor = "#10b981";
-      banner.children[0].textContent = text;
-      
-      // Beep sound feedback
-      try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.frequency.value = 650;
-        gain.gain.value = 0.08;
-        osc.start();
-        osc.stop(ctx.currentTime + 0.12);
-      } catch (e) {}
-
-      setTimeout(() => {
-        banner.style.background = "rgba(16, 185, 129, 0.15)";
-        banner.style.borderColor = "rgba(16, 185, 129, 0.4)";
-      }, 500);
-    }
-
-    async function loadLocalFiles(fileList) {
-      const files = Array.from(fileList);
-      const modelFile = files.find(f => f.name.endsWith('model.json'));
-      const weightsFile = files.find(f => f.name.endsWith('.bin'));
-      const metadataFile = files.find(f => f.name.endsWith('metadata.json'));
-
-      const msg = document.getElementById('local-model-msg');
-      if (!modelFile || !weightsFile || !metadataFile) {
-        msg.textContent = "❌ 請同時全選選取三個檔案：model.json、weights.bin、metadata.json！";
-        msg.style.color = "#ef4444";
-        return;
-      }
-
-      try {
-        msg.textContent = "正在載入模型檔案中...";
-        msg.style.color = "#60a5fa";
-        model = await tmImage.loadFromFiles(modelFile, weightsFile, metadataFile);
-        maxPredictions = model.getTotalClasses();
-        msg.textContent = "✅ 本機模型載入成功！共 " + maxPredictions + " 個手勢類別";
-        msg.style.color = "#34d399";
-        setupClassBars();
-
-        // If camera not yet started, auto-prompt to start
-        if (!isRunning) {
-          await startWebcamStream();
-        }
-      } catch (err) {
-        msg.textContent = "載入失敗：" + err.message;
-        msg.style.color = "#ef4444";
-      }
-    }
-
-    let isFlipped = true;
-    async function toggleFlip() {
-      isFlipped = !isFlipped;
-      const btn = document.getElementById('flip-btn');
-      if (btn) btn.textContent = isFlipped ? "🔁 鏡像: 開" : "🔁 鏡像: 關";
-      if (isRunning) {
-        stopWebcam();
-        await startWebcamStream();
-      }
-    }
-
-    async function startWebcamStream() {
-      const statusText = document.getElementById('cam-status');
-      const hint = document.getElementById('cam-hint');
-      try {
-        // Use 224x224 square to match Teachable Machine native training ratio
-        webcam = new tmImage.Webcam(224, 224, isFlipped);
-        await webcam.setup();
-        await webcam.play();
-        window.requestAnimationFrame(loop);
-
-        document.getElementById('webcam-canvas').replaceWith(webcam.canvas);
-        webcam.canvas.id = 'webcam-canvas';
-
-        hint.style.display = 'none';
-        document.getElementById('start-btn').style.display = 'none';
-        document.getElementById('stop-btn').style.display = 'inline-block';
-        statusText.textContent = "辨識中 (30 FPS)";
-        statusText.style.color = "#34d399";
-        isRunning = true;
-      } catch (e) {
-        alert("無法開啟視訊鏡頭：" + e.message);
-        statusText.textContent = "鏡頭錯誤";
-        statusText.style.color = "#ef4444";
-      }
-    }
-
-    async function initWebcam() {
-      const url = document.getElementById('model-url').value.trim();
-      const statusText = document.getElementById('cam-status');
-      const hint = document.getElementById('cam-hint');
-
-      try {
-        statusText.textContent = "載入模型中...";
-        hint.textContent = "正在載入模型與開啟鏡頭...";
-
-        if (!model) {
-          const modelURL = url.endsWith('/') ? url + "model.json" : url + "/model.json";
-          const metadataURL = url.endsWith('/') ? url + "metadata.json" : url + "/metadata.json";
-
-          try {
-            model = await tmImage.load(modelURL, metadataURL);
-            maxPredictions = model.getTotalClasses();
-          } catch (mErr) {
-            console.warn("Could not load from URL path, fallback:", mErr);
-            const msg = document.getElementById('local-model-msg');
-            msg.textContent = "⚠️ 請點擊上方按鈕直接選取 Downloads/tm-my-image-model (1) 的檔案即可！";
-            msg.style.color = "#fbbf24";
-          }
-        }
-
-        await startWebcamStream();
-        if (model) setupClassBars();
-      } catch (e) {
-        alert("載入失敗：" + e.message);
-        statusText.textContent = "錯誤";
-        statusText.style.color = "#ef4444";
-      }
-    }
-
-    function stopWebcam() {
-      if (webcam) {
-        webcam.stop();
-      }
-      isRunning = false;
-      document.getElementById('start-btn').style.display = 'inline-block';
-      document.getElementById('stop-btn').style.display = 'none';
-      document.getElementById('cam-status').textContent = "已停止";
-      document.getElementById('cam-status').style.color = "#94a3b8";
-      document.getElementById('cam-hint').style.display = 'block';
-    }
-
-    function setupClassBars() {
-      const container = document.getElementById('class-bars');
-      container.innerHTML = '';
-      for (let i = 0; i < maxPredictions; i++) {
-        const className = model.getClassLabels()[i];
-        const item = document.createElement('div');
-        item.className = 'pred-item';
-        item.innerHTML = `
-          <div class="pred-header">
-            <span>${className}</span>
-            <span id="prob-val-${i}">0%</span>
-          </div>
-          <div class="bar-bg">
-            <div class="bar-fill" id="bar-${i}"></div>
-          </div>
-        `;
-        container.appendChild(item);
-      }
-    }
-
-    function setupDemoClassBars() {
-      const container = document.getElementById('class-bars');
-      container.innerHTML = `
-        <div style="font-size: 0.8rem; color: #fbbf24; margin-bottom: 8px;">
-          ⚠️ 尚未載入自訂模型網址，請在上方輸入您訓練完的 Teachable Machine 網址。
-        </div>
-      `;
-    }
-
-    async function loop() {
-      if (!isRunning) return;
-      webcam.update();
-      if (model) {
-        await predict();
-      }
-      window.requestAnimationFrame(loop);
-    }
-
-    async function predict() {
-      const prediction = await model.predict(webcam.canvas);
-      let topClass = "";
-      let topProb = 0;
-
-      for (let i = 0; i < maxPredictions; i++) {
-        const prob = prediction[i].probability;
-        const probPct = Math.round(prob * 100);
-        const name = prediction[i].className;
-
-        const valSpan = document.getElementById(`prob-val-${i}`);
-        const barFill = document.getElementById(`bar-${i}`);
-        if (valSpan && barFill) {
-          valSpan.textContent = probPct + "%";
-          barFill.style.width = probPct + "%";
-          if (prob > CONFIDENCE_THRESHOLD) {
-            barFill.classList.add('active');
-          } else {
-            barFill.classList.remove('active');
-          }
-        }
-
-        if (prob > topProb) {
-          topProb = prob;
-          topClass = name.toLowerCase();
-        }
-      }
-
-      // Gesture Action Trigger with Cooldown
-      if (!isCoolingDown && topProb >= CONFIDENCE_THRESHOLD) {
-        if (topClass.includes('right') || topClass.includes('next') || topClass.includes('右')) {
-          nextSlide();
-          startCooldown();
-        } else if (topClass.includes('left') || topClass.includes('prev') || topClass.includes('左')) {
-          prevSlide();
-          startCooldown();
-        } else if (topClass.includes('confirm') || topClass.includes('thumb') || topClass.includes('讚')) {
-          highlightSlide();
-          startCooldown();
-        }
-      }
-    }
-
-    function startCooldown() {
-      isCoolingDown = true;
-      const timerSpan = document.getElementById('cooldown-timer');
-      let remain = 15; // 1.5 seconds
-      const interval = setInterval(() => {
-        remain--;
-        if (remain <= 0) {
-          clearInterval(interval);
-          isCoolingDown = false;
-          timerSpan.textContent = "";
-        } else {
-          timerSpan.textContent = `[冷卻中 ${(remain / 10).toFixed(1)}s]`;
-        }
-      }, 100);
-    }
-
-    function loadCustomModel() {
-      if (isRunning) {
-        stopWebcam();
-      }
-      initWebcam();
-    }
-  </script>
+  <script src="js/slides.js"></script>
+  <script src="js/engines.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>
