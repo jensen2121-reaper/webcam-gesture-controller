@@ -15,7 +15,10 @@
     mirror: true,
     muted: false,
     laserEnabled: true,
+    laserMode: "angle",       // "angle" | "absolute"
     laserStyle: "dot",        // "dot" | "spotlight"
+    laserSensitivity: 1.8,    // 0.8 - 3.5
+    laserSmooth: 60,          // 0 - 100
     thumbAction: "highlight", // highlight | lock | blackout | first | none
     fistAction: "lock",       // lock | blackout | highlight | first | none
     bridgeEnabled: false,
@@ -112,7 +115,12 @@
     $("thumb-action").value = settings.thumbAction;
     $("fist-action").value = settings.fistAction;
     $("laser-toggle").checked = settings.laserEnabled;
+    $("laser-mode").value = settings.laserMode;
     $("laser-style").value = settings.laserStyle;
+    $("laser-sens-slider").value = settings.laserSensitivity;
+    $("laser-sens-val").textContent = Number(settings.laserSensitivity).toFixed(1) + "x";
+    $("laser-smooth-slider").value = settings.laserSmooth;
+    $("laser-smooth-val").textContent = settings.laserSmooth + "%";
     $("bridge-toggle").checked = settings.bridgeEnabled;
     $("model-url").value = settings.tmUrl || "./model/";
     $("timer-target").value = settings.timerTargetMin;
@@ -671,16 +679,27 @@
   }
 
   // ---------------------------------------------------------------- Virtual Laser Pointer
-  function updateLaserPointer(point) {
+  function updateLaserPointer(point, calibrating = false) {
     const dot = $("laser-dot");
     if (!settings.laserEnabled || !point || isBlackout) {
       dot.style.display = "none";
       return;
     }
+    const stage = $("stage-wrapper");
+    const w = stage.clientWidth || 1;
+    const h = stage.clientHeight || 1;
+    const px = Math.max(0, Math.min(w, point.x * w));
+    const py = Math.max(0, Math.min(h, point.y * h));
     dot.style.display = "block";
     dot.classList.toggle("spotlight", settings.laserStyle === "spotlight");
-    dot.style.left = Math.max(0, Math.min(100, point.x * 100)) + "%";
-    dot.style.top = Math.max(0, Math.min(100, point.y * 100)) + "%";
+    dot.classList.toggle("calibrating", !!calibrating);
+    dot.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0)`;
+  }
+
+  function recalibrateLaser() {
+    mpEngine.resetLaserBaseline();
+    playTone("action");
+    setBanner("🎯 已清除食指基準，請對準螢幕中央伸出食指重新鎖定", "flash");
   }
 
   // ---------------------------------------------------------------- Presentation Timer
@@ -989,7 +1008,10 @@
     renderBars(result.bars, thresholdFrac);
 
     // Update virtual laser pointer (MediaPipe only)
-    updateLaserPointer(settings.engine === "mediapipe" && !isLocked ? result.laserPoint : null);
+    updateLaserPointer(
+      settings.engine === "mediapipe" && !isLocked ? result.laserPoint : null,
+      result.laserCalibrating
+    );
 
     // Update cooldown timer text
     if (isCoolingDown) {
@@ -1136,6 +1158,9 @@
       if (settings.engine === "mediapipe" && mpEngine.ready) {
         result = await mpEngine.detect(captureCanvas, {
           laserEnabled: settings.laserEnabled,
+          laserMode: settings.laserMode,
+          laserSensitivity: settings.laserSensitivity,
+          laserSmooth: settings.laserSmooth,
           swipeThreshold: settings.swipeThreshold / 100
         });
       } else if (settings.engine === "tm" && tmEngine.model) {
@@ -1233,13 +1258,38 @@
     // MediaPipe controls
     $("laser-toggle").addEventListener("change", (e) => {
       settings.laserEnabled = e.target.checked;
-      if (!settings.laserEnabled) updateLaserPointer(null);
+      if (!settings.laserEnabled) {
+        mpEngine.resetLaserBaseline();
+        updateLaserPointer(null);
+      }
       saveSettings();
+    });
+    $("laser-mode").addEventListener("change", (e) => {
+      settings.laserMode = e.target.value;
+      mpEngine.resetLaserBaseline();
+      saveSettings();
+      setBanner(
+        settings.laserMode === "angle"
+          ? "🎯 已切換為「相對角度」追蹤：伸出食指即可自動校正基準"
+          : "🎯 已切換為「畫面座標」追蹤",
+        "flash"
+      );
     });
     $("laser-style").addEventListener("change", (e) => {
       settings.laserStyle = e.target.value;
       saveSettings();
     });
+    $("laser-sens-slider").addEventListener("input", (e) => {
+      settings.laserSensitivity = Number(e.target.value);
+      $("laser-sens-val").textContent = settings.laserSensitivity.toFixed(1) + "x";
+      saveSettings();
+    });
+    $("laser-smooth-slider").addEventListener("input", (e) => {
+      settings.laserSmooth = Number(e.target.value);
+      $("laser-smooth-val").textContent = settings.laserSmooth + "%";
+      saveSettings();
+    });
+    $("laser-recalib-btn").addEventListener("click", recalibrateLaser);
     $("swipe-slider").addEventListener("input", (e) => {
       settings.swipeThreshold = Number(e.target.value);
       $("swipe-val").textContent = settings.swipeThreshold + "%";
@@ -1357,6 +1407,8 @@
         toggleFullscreen();
       } else if (e.key === "m" || e.key === "M") {
         toggleMute();
+      } else if (e.key === "c" || e.key === "C") {
+        recalibrateLaser();
       } else if (e.key === "s" || e.key === "S") {
         $("notes-panel").classList.toggle("hidden");
       }

@@ -239,6 +239,7 @@
             <div><span class="kbd">L</span> 鎖定 / 解鎖手勢</div>
             <div><span class="kbd">B</span> 黑屏 / 恢復</div>
             <div><span class="kbd">M</span> 音效靜音切換</div>
+            <div><span class="kbd">C</span> 校正雷射中心</div>
             <div><span class="kbd">S</span> 顯示 / 隱藏備忘稿</div>
           </div>
           <p class="hint-text" style="margin-top: 10px;">
@@ -298,12 +299,37 @@
             <input type="checkbox" id="laser-toggle" checked>
           </div>
           <div class="toggle-row">
+            <label for="laser-mode">追蹤模式：</label>
+            <select id="laser-mode">
+              <option value="angle">相對角度（推薦）</option>
+              <option value="absolute">畫面座標</option>
+            </select>
+          </div>
+          <div class="toggle-row">
             <label for="laser-style">指標樣式：</label>
             <select id="laser-style">
               <option value="dot">紅點雷射</option>
               <option value="spotlight">聚光燈遮罩</option>
             </select>
           </div>
+          <div class="control-group">
+            <div class="slider-label">
+              <span>雷射角度靈敏度</span>
+              <b id="laser-sens-val">1.8x</b>
+            </div>
+            <input type="range" id="laser-sens-slider" min="0.8" max="3.5" step="0.1" value="1.8">
+          </div>
+          <div class="control-group">
+            <div class="slider-label">
+              <span>雷射穩定平滑度 (1€ Filter)</span>
+              <b id="laser-smooth-val">60%</b>
+            </div>
+            <input type="range" id="laser-smooth-slider" min="0" max="100" step="5" value="60">
+          </div>
+          <button class="btn btn-secondary btn-sm" id="laser-recalib-btn" style="width: 100%; margin-top: 8px;" title="以目前食指角度重新設為畫面正中央">🎯 重新校正食指中心 (C)</button>
+          <p class="hint-text" style="font-size: 0.72rem; margin-top: 6px;">
+            伸出食指時會自動鎖定初始角度（藍色虛線）作為螢幕中央，再依手指傾斜角度移動紅點；按 <b>C</b> 可隨時重設中心。
+          </p>
           <div class="control-group">
             <div class="slider-label">
               <span>揮手翻頁距離門檻</span>

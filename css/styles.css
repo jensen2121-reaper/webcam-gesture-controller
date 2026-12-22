@@ -617,10 +617,12 @@ input[type="range"] {
   display: flex;
 }
 
-/* Virtual Laser Pointer / Spotlight */
+/* Virtual Laser Pointer / Spotlight (GPU-composited transform) */
 .laser-dot {
   display: none;
   position: absolute;
+  left: 0;
+  top: 0;
   width: 18px;
   height: 18px;
   margin-left: -9px;
@@ -630,6 +632,8 @@ input[type="range"] {
   box-shadow: 0 0 18px 6px rgba(255, 45, 85, 0.85);
   pointer-events: none;
   z-index: 30;
+  will-change: transform;
+  transform: translate3d(-100px, -100px, 0);
 }
 
 .laser-dot.spotlight {
@@ -640,6 +644,11 @@ input[type="range"] {
   background: radial-gradient(circle, rgba(255, 255, 255, 0.22) 0%, rgba(56, 189, 248, 0.14) 55%, rgba(56, 189, 248, 0) 75%);
   border: 2px solid rgba(56, 189, 248, 0.75);
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.58);
+}
+
+.laser-dot.calibrating {
+  background: radial-gradient(circle, #ffffff 0%, #38bdf8 45%, rgba(56, 189, 248, 0) 75%);
+  box-shadow: 0 0 20px 6px rgba(56, 189, 248, 0.9);
 }
 
 /* Floating Fullscreen Mini PiP Camera */

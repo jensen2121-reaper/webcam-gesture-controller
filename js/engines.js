@@ -13,26 +13,86 @@
     return Math.hypot(a.x - b.x, a.y - b.y);
   }
 
-  function isFingerExtended(lm, tipIdx, pipIdx, mcpIdx) {
+  function isFingerExtended(lm, tipIdx, pipIdx, mcpIdx, pipRatio = 1.09, mcpRatio = 1.22) {
     const wrist = lm[0];
     const dTip = dist(lm[tipIdx], wrist);
     const dPip = dist(lm[pipIdx], wrist);
     const dMcp = dist(lm[mcpIdx], wrist);
-    return dTip > dPip * 1.09 && dTip > dMcp * 1.22;
+    return dTip > dPip * pipRatio && dTip > dMcp * mcpRatio;
   }
 
   function isThumbExtended(lm, palmSize) {
     return dist(lm[4], lm[17]) > dist(lm[3], lm[17]) * 1.1 && dist(lm[4], lm[5]) > palmSize * 0.42;
   }
 
-  // Classify hand landmarks into normalized gestures + laser pointer state
-  function classifyLandmarks(lm, laserEnabled) {
+  // Distance-invariant pointing angles from index MCP (lm[5]) to fingertip (lm[8])
+  function getIndexAngles(lm) {
+    const palmSize = Math.max(dist(lm[0], lm[9]), 0.001);
+    const dx = lm[8].x - lm[5].x;
+    const dy = lm[8].y - lm[5].y;
+    return {
+      yaw: Math.atan2(dx, palmSize),
+      pitch: Math.atan2(dy, palmSize),
+      palmSize
+    };
+  }
+
+  function clamp01(v) {
+    return Math.max(0.01, Math.min(0.99, v));
+  }
+
+  // Adaptive One Euro Filter (rock-steady when still, fast when moving)
+  class OneEuroFilter1D {
+    constructor(minCutoff = 1.0, beta = 0.35, dCutoff = 1.0) {
+      this.minCutoff = minCutoff;
+      this.beta = beta;
+      this.dCutoff = dCutoff;
+      this.xPrev = null;
+      this.dxPrev = 0;
+      this.tPrev = null;
+    }
+
+    alpha(cutoff, dt) {
+      const tau = 1 / (2 * Math.PI * cutoff);
+      return 1 / (1 + tau / dt);
+    }
+
+    filter(x, tSec) {
+      if (this.xPrev === null || this.tPrev === null) {
+        this.xPrev = x;
+        this.tPrev = tSec;
+        return x;
+      }
+      const dt = Math.max(0.001, Math.min(0.2, tSec - this.tPrev));
+      const dx = (x - this.xPrev) / dt;
+      const aD = this.alpha(this.dCutoff, dt);
+      const edx = aD * dx + (1 - aD) * this.dxPrev;
+      const cutoff = this.minCutoff + this.beta * Math.abs(edx);
+      const a = this.alpha(cutoff, dt);
+      const xHat = a * x + (1 - a) * this.xPrev;
+      this.xPrev = xHat;
+      this.dxPrev = edx;
+      this.tPrev = tSec;
+      return xHat;
+    }
+
+    reset() {
+      this.xPrev = null;
+      this.dxPrev = 0;
+      this.tPrev = null;
+    }
+  }
+
+  // Classify hand landmarks into normalized gestures + laser pointer state (with hysteresis)
+  function classifyLandmarks(lm, laserEnabled, wasLaserActive) {
     const palmSize = Math.max(dist(lm[0], lm[9]), 0.001);
     const thumb = isThumbExtended(lm, palmSize);
     const index = isFingerExtended(lm, 8, 6, 5);
+    const indexLoose = isFingerExtended(lm, 8, 6, 5, 0.99, 1.08);
     const middle = isFingerExtended(lm, 12, 10, 9);
     const ring = isFingerExtended(lm, 16, 14, 13);
     const pinky = isFingerExtended(lm, 20, 18, 17);
+    const otherExtendedCount = (middle ? 1 : 0) + (ring ? 1 : 0) + (pinky ? 1 : 0);
 
     const palmCenter = {
       x: (lm[0].x + lm[5].x + lm[9].x + lm[13].x + lm[17].x) / 5,
@@ -50,7 +110,7 @@
     let intent = "neutral";
     let label = "Neutral (待機)";
     let confidence = 0.0;
-    let laserPoint = null;
+    let isLaser = false;
 
     // 1. Thumbs Up (thumb extended upward, four fingers folded)
     const thumbUp = thumb && !index && !middle && !ring && !pinky &&
@@ -60,34 +120,38 @@
     // 2. Fist (all four fingers folded, thumb not pointing strongly up)
     const fist = !index && !middle && !ring && !pinky && !thumbUp;
 
-    // 3. Index only (laser pointer OR static point left/right)
-    const indexOnly = index && !middle && !ring && !pinky;
-
-    // 4. Open palm (at least index + middle + ring + pinky extended)
+    // 3. Open palm (four fingers clearly extended)
     const openPalm = index && middle && ring && pinky;
+
+    // 4. Index laser mode with hysteresis: easier to stay in laser than to enter
+    const enterLaser = index && otherExtendedCount === 0;
+    const stayLaser = wasLaserActive && indexLoose && otherExtendedCount <= 1;
 
     if (thumbUp) {
       intent = "thumbs_up";
       label = "ThumbsUp (比讚)";
       confidence = 0.93;
       scores["ThumbsUp (比讚)"] = confidence;
+    } else if (openPalm) {
+      intent = "open_palm";
+      label = "OpenPalm (張掌/揮手)";
+      confidence = 0.85;
+      scores["OpenPalm (張掌/揮手)"] = confidence;
+    } else if (laserEnabled && (enterLaser || stayLaser)) {
+      isLaser = true;
+      intent = "laser";
+      label = "Laser (雷射筆)";
+      confidence = 0.95;
     } else if (fist) {
       intent = "fist";
       label = "Fist (握拳)";
       confidence = 0.9;
       scores["Fist (握拳)"] = confidence;
-    } else if (indexOnly) {
+    } else if (enterLaser && !laserEnabled) {
       const dx = lm[8].x - lm[5].x;
       const dy = lm[8].y - lm[5].y;
       const horizRatio = Math.abs(dx) / Math.max(Math.abs(dy), 0.001);
-
-      if (laserEnabled) {
-        // Prioritize virtual laser pointer when laser mode is active
-        laserPoint = { x: lm[8].x, y: lm[8].y };
-        intent = "laser";
-        label = "Laser (雷射筆)";
-        confidence = 0.95;
-      } else if (horizRatio > 1.3 && Math.abs(dx) > palmSize * 0.55) {
+      if (horizRatio > 1.3 && Math.abs(dx) > palmSize * 0.55) {
         if (dx > 0) {
           intent = "next";
           label = "Next_Right (比右)";
@@ -104,11 +168,6 @@
         label = "Point (食指)";
         confidence = 0.75;
       }
-    } else if (openPalm) {
-      intent = "open_palm";
-      label = "OpenPalm (張掌/揮手)";
-      confidence = 0.85;
-      scores["OpenPalm (張掌/揮手)"] = confidence;
     }
 
     return {
@@ -117,8 +176,10 @@
       confidence,
       scores,
       palmCenter,
-      laserPoint,
-      allowSwipe: openPalm || (index && middle)
+      isLaser,
+      angles: isLaser ? getIndexAngles(lm) : null,
+      rawTip: isLaser ? { x: lm[8].x, y: lm[8].y } : null,
+      allowSwipe: openPalm || (index && middle && !isLaser)
     };
   }
 
@@ -130,7 +191,18 @@
       this.busy = false;
       this.lastResult = null;
       this.swipeHistory = [];
-      this.smoothLaser = null;
+
+      // Laser stabilization & relative angle baseline state
+      this.filterX = new OneEuroFilter1D(1.0, 0.35, 1.0);
+      this.filterY = new OneEuroFilter1D(1.0, 0.35, 1.0);
+      this.lastLaserPoint = null;
+      this.lastLaserAt = 0;
+      this.laserActive = false;
+      this.laserBaseline = null;     // { yaw, pitch }
+      this.calibSamples = [];
+      this.CALIB_FRAMES = 3;
+      this.GRACE_MS = 280;
+      this.BASELINE_EXPIRE_MS = 1600;
     }
 
     async init(onStatus) {
@@ -145,8 +217,8 @@
       this.hands.setOptions({
         maxNumHands: 1,
         modelComplexity: 1,
-        minDetectionConfidence: 0.65,
-        minTrackingConfidence: 0.6
+        minDetectionConfidence: 0.7,
+        minTrackingConfidence: 0.7
       });
       this.hands.onResults((res) => {
         this.lastResult = res;
@@ -154,9 +226,86 @@
       this.ready = true;
     }
 
+    resetLaserBaseline() {
+      this.laserBaseline = null;
+      this.calibSamples = [];
+      this.filterX.reset();
+      this.filterY.reset();
+      this.lastLaserPoint = null;
+      this.lastLaserAt = 0;
+      this.laserActive = false;
+    }
+
     resetMotion() {
       this.swipeHistory = [];
-      this.smoothLaser = null;
+      this.resetLaserBaseline();
+    }
+
+    updateFilterTuning(smoothPct) {
+      // smoothPct: 0 (snappy) -> 100 (very steady)
+      const s = Math.max(0, Math.min(100, smoothPct)) / 100;
+      const minCutoff = 2.6 - s * 2.15; // 2.6 -> 0.45 Hz
+      const beta = 0.75 - s * 0.55;     // 0.75 -> 0.20
+      this.filterX.minCutoff = minCutoff;
+      this.filterY.minCutoff = minCutoff;
+      this.filterX.beta = beta;
+      this.filterY.beta = beta;
+    }
+
+    computeLaserPoint(info, now, options) {
+      const mode = options.laserMode || "angle";
+      const sens = options.laserSensitivity || 1.8;
+      this.updateFilterTuning(options.laserSmooth ?? 60);
+
+      let rawX = 0.5;
+      let rawY = 0.5;
+
+      if (mode === "angle" && info.angles) {
+        // Lock initial finger angle by averaging first CALIB_FRAMES frames
+        if (!this.laserBaseline) {
+          this.calibSamples.push({ yaw: info.angles.yaw, pitch: info.angles.pitch });
+          if (this.calibSamples.length >= this.CALIB_FRAMES) {
+            const sum = this.calibSamples.reduce(
+              (acc, p) => ({ yaw: acc.yaw + p.yaw, pitch: acc.pitch + p.pitch }),
+              { yaw: 0, pitch: 0 }
+            );
+            this.laserBaseline = {
+              yaw: sum.yaw / this.calibSamples.length,
+              pitch: sum.pitch / this.calibSamples.length
+            };
+          }
+          // Start cleanly at screen center while calibrating
+          rawX = 0.5;
+          rawY = 0.5;
+        } else {
+          // Angle delta relative to initial detected finger angle
+          const rangeRad = 0.78 / Math.max(0.5, sens); // ~±25° at sens=1.8
+          const deltaYaw = info.angles.yaw - this.laserBaseline.yaw;
+          const deltaPitch = info.angles.pitch - this.laserBaseline.pitch;
+          rawX = clamp01(0.5 + (deltaYaw / rangeRad) * 0.5);
+          rawY = clamp01(0.5 + (deltaPitch / rangeRad) * 0.5);
+        }
+      } else if (info.rawTip) {
+        // Absolute mode with comfortable active zone [0.12, 0.88] -> [0, 1]
+        rawX = clamp01((info.rawTip.x - 0.12) / 0.76);
+        rawY = clamp01((info.rawTip.y - 0.12) / 0.76);
+      }
+
+      const tSec = now / 1000;
+      const sx = this.filterX.filter(rawX, tSec);
+      const sy = this.filterY.filter(rawY, tSec);
+
+      // Micro dead-zone to eliminate resting tremor
+      if (this.lastLaserPoint) {
+        if (Math.hypot(sx - this.lastLaserPoint.x, sy - this.lastLaserPoint.y) < 0.0022) {
+          this.lastLaserAt = now;
+          return this.lastLaserPoint;
+        }
+      }
+
+      this.lastLaserPoint = { x: sx, y: sy };
+      this.lastLaserAt = now;
+      return this.lastLaserPoint;
     }
 
     async detect(sourceCanvas, options) {
@@ -176,16 +325,21 @@
       const now = performance.now();
 
       if (!res || !res.multiHandLandmarks || res.multiHandLandmarks.length === 0) {
-        // Gradually clear history if hand is absent
         this.swipeHistory = this.swipeHistory.filter((p) => now - p.t < 220);
-        this.smoothLaser = null;
+        const withinGrace = this.lastLaserPoint && (now - this.lastLaserAt < this.GRACE_MS);
+        if (now - this.lastLaserAt > this.BASELINE_EXPIRE_MS) {
+          this.resetLaserBaseline();
+        } else if (!withinGrace) {
+          this.laserActive = false;
+        }
         return {
           landmarks: null,
           intent: "neutral",
-          label: "Neutral (未偵測到手)",
+          label: withinGrace ? "Laser (維持中)" : "Neutral (未偵測到手)",
           confidence: 0,
           isDynamicSwipe: false,
-          laserPoint: null,
+          laserPoint: withinGrace && options.laserEnabled ? this.lastLaserPoint : null,
+          laserCalibrating: false,
           bars: [
             { label: "Next_Right (比右/右揮)", prob: 0 },
             { label: "Prev_Left (比左/左揮)", prob: 0 },
@@ -197,27 +351,30 @@
       }
 
       const lm = res.multiHandLandmarks[0];
-      const info = classifyLandmarks(lm, options.laserEnabled);
+      const info = classifyLandmarks(lm, options.laserEnabled, this.laserActive);
 
-      // Smooth virtual laser pointer with exponential moving average
+      // Compute stabilized laser point (with drop-out grace period)
       let laserPoint = null;
-      if (info.laserPoint) {
-        if (!this.smoothLaser) {
-          this.smoothLaser = { x: info.laserPoint.x, y: info.laserPoint.y };
-        } else {
-          const alpha = 0.35;
-          this.smoothLaser.x = this.smoothLaser.x + (info.laserPoint.x - this.smoothLaser.x) * alpha;
-          this.smoothLaser.y = this.smoothLaser.y + (info.laserPoint.y - this.smoothLaser.y) * alpha;
-        }
-        laserPoint = { x: this.smoothLaser.x, y: this.smoothLaser.y };
+      let laserCalibrating = false;
+      if (info.isLaser && options.laserEnabled) {
+        this.laserActive = true;
+        laserPoint = this.computeLaserPoint(info, now, options);
+        laserCalibrating = (options.laserMode === "angle" && !this.laserBaseline);
       } else {
-        this.smoothLaser = null;
+        const withinGrace = this.lastLaserPoint && (now - this.lastLaserAt < this.GRACE_MS);
+        if (withinGrace && options.laserEnabled && info.intent === "neutral") {
+          laserPoint = this.lastLaserPoint;
+        } else if (now - this.lastLaserAt > this.BASELINE_EXPIRE_MS) {
+          this.resetLaserBaseline();
+        } else {
+          this.laserActive = false;
+        }
       }
 
       // Dynamic swipe detection (open palm / two+ fingers moving horizontally)
       let isDynamicSwipe = false;
       let intent = info.intent;
-      let label = info.label;
+      let label = laserCalibrating ? "Laser (校正基準中...)" : info.label;
       let confidence = info.confidence;
       const swipeThreshold = options.swipeThreshold || 0.22;
 
@@ -258,6 +415,7 @@
         confidence,
         isDynamicSwipe,
         laserPoint,
+        laserCalibrating,
         bars: [
           { label: "Next_Right (比右/右揮)", prob: info.scores["Next_Right (比右)"] },
           { label: "Prev_Left (比左/左揮)", prob: info.scores["Prev_Left (比左)"] },
@@ -272,7 +430,7 @@
       if (!landmarks) return;
       if (typeof window.drawConnectors === "function" && window.HAND_CONNECTIONS) {
         window.drawConnectors(ctx, landmarks, window.HAND_CONNECTIONS, {
-          color: "rgba(56, 189, 248, 0.85)",
+          color: "rgba(56, 189, 248, 0.8)",
           lineWidth: 2
         });
       }
@@ -284,12 +442,52 @@
           radius: 3
         });
       }
-      // Highlight index fingertip (landmark 8)
+
+      const mcp = landmarks[5];
       const tip = landmarks[8];
+      const mx = mcp.x * width;
+      const my = mcp.y * height;
+      const tx = tip.x * width;
+      const ty = tip.y * height;
+
+      // Draw initial calibrated angle baseline vector (dashed cyan) vs current finger vector (solid rose)
+      if (this.laserActive && this.laserBaseline) {
+        const rawBx = Math.tan(this.laserBaseline.yaw) * width;
+        const rawBy = Math.tan(this.laserBaseline.pitch) * height;
+        const bNorm = Math.max(0.001, Math.hypot(rawBx, rawBy));
+        const arrowLen = Math.max(48, Math.min(90, Math.hypot(tx - mx, ty - my) * 1.1));
+        const bx = mx + (rawBx / bNorm) * arrowLen;
+        const by = my + (rawBy / bNorm) * arrowLen;
+
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(bx, by, 4, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(56, 189, 248, 0.95)";
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(244, 63, 94, 0.95)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Highlight index fingertip (landmark 8)
       ctx.save();
       ctx.beginPath();
-      ctx.arc(tip.x * width, tip.y * height, 6, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(244, 63, 94, 0.9)";
+      ctx.arc(tx, ty, 6, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(244, 63, 94, 0.95)";
       ctx.fill();
       ctx.restore();
     }
